@@ -2,7 +2,11 @@
 
 This guide explains how to use **NVIDIA Isaac Sim** and **Isaac Lab** on the shared lab workstation.
 
+Current versions: **Isaac Sim 6.1.0** and **Isaac Lab 3.0** (images `nvcr.io/nvidia/isaac-sim:6.1.0` and `nvcr.io/nvidia/isaac-lab:3.0.0-rc1`).
+
 You do not need detailed knowledge of Docker internals: simulation and training environments are accessed via two dedicated commands: `isaacsim` and `isaaclab`.
+
+You do **not** need `sudo`: being in the `docker` group is enough.
 
 Whenever this guide mentions contacting the administrators, consult the [System Administrators](administrators.md) page.
 
@@ -155,18 +159,19 @@ Inside the container, `python` and `pip` are pre-configured to use Isaac Sim's P
 To launch a reinforcement learning task:
 
 ```bash
-isaaclab python scripts/reinforcement_learning/rsl_rl/train.py --task Isaac-Cartpole-Direct --headless
+isaaclab python scripts/reinforcement_learning/train.py --rl_library rsl_rl --task Isaac-Cartpole-Direct
 ```
 
-- Always use `--headless` when connected through SSH to avoid display errors.
-- If working directly at the physical workstation monitor, omit `--headless` to watch the simulation live.
+- Since Isaac Lab 3.0 there is a single training script, `scripts/reinforcement_learning/train.py`; the RL library is selected with `--rl_library` (`rsl_rl`, `skrl` and `sb3` are installed in the image).
+- Runs are **headless by default**. The old `--headless` flag no longer exists and makes the script exit with `unrecognized arguments: --headless`.
+- If working directly at the physical workstation monitor, add `--visualizer kit` (or `--viz kit`) to watch the simulation live.
 - Relative paths (such as `scripts/...`) resolve from the root of the Isaac Lab repository. For your own scripts, use absolute paths within the container (e.g. `/workspace/my_project/train.py`).
 
 !!! tip "Persistent Background Sessions with `tmux`"
     Training runs will stop if your SSH terminal session disconnects. Run persistent tasks inside a multiplexer such as `tmux` or `screen` on the workstation:
     ```bash
     tmux new -s my_training
-    isaaclab python scripts/... --headless
+    isaaclab python scripts/...
     # Detach with: Ctrl + B, then D
     # Reattach later with: tmux attach -t my_training
     ```
@@ -183,6 +188,9 @@ isaaclab pip install --user -e /workspace/my_project/source/my_project
 - This operation only needs to be performed **once**: because packages installed with `--user` are stored persistently, the installation persists across container restarts.
 - Thanks to `-e` (editable mode), code updates on the host are reflected immediately without reinstalling.
 - Re-installation is only required if the system administrator upgrades the underlying Isaac Lab container image.
+
+!!! warning "Check the log, not the exit code"
+    `isaaclab python ...` can return exit code `0` even when the Python script fails. In scripts and `tmux` jobs, check the output (or the `tee` log) for `Traceback` instead of relying on the exit code.
 
 ---
 
@@ -221,7 +229,9 @@ This attaches directly into the **already running container** without interrupti
 | `... shares the kit cache, stop it first` | The other command is already running. | Close the running command before starting the next one. |
 | `port 49100 busy` | Another user is using the WebRTC livestream. | Wait until the current user completes their session. |
 | `'setfacl' not found` / `'xauth' not found` | Required host utility is missing. | Contact an administrator to install the missing package. |
-| `Permission denied` inside the container | Writing outside your mounted workspaces. | Save data under `/workspace/...`. If the problem persists, notify an administrator. |
+| `isaac: fixing ownership of ... (no sudo needed)` | Some of your Isaac folders (`~/docker/isaac-sim`, `~/.cache/ov/hub`) were owned by `root` or by the container user (uid 1234). | Nothing to do: the command gives them back to you automatically and continues. |
+| `Permission denied` inside the container | Writing outside your mounted workspaces. | Save data under `/workspace/...`. If it happens inside your cache, run `ISAAC_REPAIR=1 isaacsim -s` once, then `exit`. |
+| `unrecognized arguments: --headless` | Isaac Lab 3.0 removed `--headless`. | Drop the flag: runs are headless by default. |
 | Multiple `OmniHub ... Trying to reconnect to Hub` warnings | Normal Omniverse hub connection check. | Safe to ignore; clears after ~10 seconds. |
 | Very slow first startup | Initial shader compilation. | Normal behavior on first launch; subsequent runs will be fast. |
 | Livestream starts while at the physical workstation | Display detection failure. | Send the output of `echo $DISPLAY; ls /tmp/.X11-unix` to an administrator. |
@@ -235,4 +245,24 @@ If Isaac Sim crashes unexpectedly on startup or displays corrupted settings, cle
 rm -rf ~/docker/isaac-sim/cache ~/docker/isaac-sim/config
 ```
 
-The next launch will take longer to compile shaders, but will start from a clean state. If `rm` returns permission errors, contact a [system administrator](administrators.md).
+The next launch will take longer to compile shaders, but will start from a clean state.
+
+If `rm` returns permission errors (files created by the container user), repair the ownership first; no `sudo` is needed:
+
+```bash
+ISAAC_REPAIR=1 isaacsim -s    # then type: exit
+rm -rf ~/docker/isaac-sim/cache ~/docker/isaac-sim/config
+```
+
+!!! danger "Do not follow NVIDIA's `sudo chown 1234` step"
+    NVIDIA's container guide tells you to run `sudo chown -R 1234:1234` on the cache folders. Do **not** do it here: `isaacsim` and `isaaclab` already grant the container user access through ACLs, and the files stay yours.
+
+---
+
+## Notes for Administrators
+
+- Commands: `/usr/local/bin/isaacsim`, `/usr/local/bin/isaaclab`; shared library and full README: `/usr/local/lib/isaac-docker/` (`common.sh`, `README.md`); previous versions in `backup-*`.
+- Image versions are set by `ISAACSIM_IMAGE` and `ISAACLAB_IMAGE` in `common.sh`.
+- Isaac Sim runs as the image user (uid 1234) with ACLs on the user's folders; Isaac Lab runs with the user's own uid. Folders not writable by the user are reclaimed with a short-lived root container, so users never need `sudo`.
+- To check that a user without `sudo` can run everything: `sudo bash /usr/local/lib/isaac-docker/verify-nonsudo.sh` (creates and then deletes a temporary user `isaactest`; about one minute of GPU use).
+- **Security:** membership in the `docker` group is equivalent to root access on the host (anyone in it can mount `/` into a container). Only add trusted users.

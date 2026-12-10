@@ -24,8 +24,8 @@ The Prisma Lab workstation is a shared high-performance compute machine dedicate
 
 | Image Name & Tag | Base Stack | Contents & Key Libraries | Maintainer / Contact | Primary Purpose |
 |---|---|---|---|---|
-| `isaac-sim:4.2.0` | Ubuntu 22.04 + CUDA 12.2 | Isaac Sim 4.2.0 runtime, Omniverse Kit, Python 3.10 | [Administrators](administrators.md) | Graphical robotics simulation, WebRTC livestreaming (`isaacsim`) |
-| `isaac-lab:latest` | Ubuntu 22.04 + Isaac Sim 4.2.0 | Isaac Lab, PyTorch, RSL-RL, RL-Games, Gymnasium | [Administrators](administrators.md) | Reinforcement learning and robot learning pipelines (`isaaclab`) |
+| `nvcr.io/nvidia/isaac-sim:6.1.0` | Ubuntu 24.04 | Isaac Sim 6.1.0 runtime, Omniverse Kit, Python 3.12 | [Administrators](administrators.md) | Graphical robotics simulation, WebRTC livestreaming (`isaacsim`) |
+| `nvcr.io/nvidia/isaac-lab:3.0.0-rc1` | Ubuntu 24.04 + Isaac Sim 6.1.0 | Isaac Lab 3.0, PyTorch 2.11 (CUDA 12.8), RSL-RL, skrl, Stable-Baselines3, Gymnasium | [Administrators](administrators.md) | Reinforcement learning and robot learning pipelines (`isaaclab`) |
 | *`<your-image>:<tag>`* | *e.g. Ubuntu 22.04 + CUDA 12.4* | *e.g. PyTorch 2.5, Torchvision, HuggingFace, OpenCV* | *[Your Name / Contact]* | *[Brief description of project/purpose]* |
 
 #### How to Add Your Image to the Table
@@ -111,7 +111,7 @@ tmux new -s <session_name>
 Inside the session, run your Docker container, simulation, or training script as usual:
 
 ```bash
-isaaclab python scripts/reinforcement_learning/rsl_rl/train.py --task Isaac-Cartpole-Direct --headless
+isaaclab python scripts/reinforcement_learning/train.py --rl_library rsl_rl --task Isaac-Cartpole-Direct
 ```
 
 #### 3. Detach from the Session
@@ -166,7 +166,7 @@ Always redirect both standard output and standard error simultaneously to the te
 
 ```bash
 # Example training command with date-stamped log file
-isaaclab python scripts/reinforcement_learning/rsl_rl/train.py --headless 2>&1 | tee train_$(date +%Y%m%d_%H%M%S).log
+isaaclab python scripts/reinforcement_learning/train.py --rl_library rsl_rl --task Isaac-Cartpole-Direct 2>&1 | tee train_$(date +%Y%m%d_%H%M%S).log
 ```
 
 - `2>&1`: Merges standard error into standard output so errors and stack traces are captured.
